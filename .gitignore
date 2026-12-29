@@ -1,0 +1,14 @@
+# 运行数据与状态（含管理员密码/API token，绝不进仓库）
+data/
+panel-admin.txt
+state*.json
+
+# 日志与备份
+*.log
+*.bak*
+
+# 压缩包（发布走 git，不提交 zip）
+*.zip
+*.tar.gz
+
+.DS_Store

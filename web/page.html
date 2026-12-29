@@ -1,0 +1,168 @@
+{{define "login"}}<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>登录 · Tsubasa 面板</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#1f2733;display:flex;align-items:center;justify-content:center;min-height:100vh}
+.card{background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(31,39,51,.10);padding:36px 34px;width:min(360px,92vw)}
+h1{margin:0 0 4px;font-size:24px}.sub{color:#7a8699;font-size:13px;margin-bottom:22px}
+label{display:block;font-size:13px;color:#55606f;margin:14px 0 6px}
+input{width:100%;padding:10px 12px;border:1px solid #d7dde7;border-radius:10px;font-size:15px}
+button{width:100%;margin-top:22px;padding:11px;border:0;border-radius:10px;background:#3b6fe0;color:#fff;font-size:15px;cursor:pointer}
+button:hover{background:#2f5fc6}.err{background:#fdecec;color:#b3261e;border-radius:10px;padding:10px 12px;font-size:13px;margin-bottom:8px}
+</style></head><body>
+<form class="card" method="post" action="/login">
+<h1>Tsubasa 面板</h1><div class="sub">节点管理 · 登录</div>
+{{if .Err}}<div class="err">{{.Err}}</div>{{end}}
+<label>账号</label><input name="username" autocomplete="username" autofocus>
+<label>密码</label><input name="password" type="password" autocomplete="current-password">
+<button type="submit">登录</button>
+</form></body></html>{{end}}
+
+{{define "dash"}}<!DOCTYPE html>
+<html lang="zh-CN"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tsubasa 面板</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font-family:-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:#eef1f6;color:#1f2733}
+.wrap{max-width:1180px;margin:0 auto;padding:24px 18px 60px}
+header{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+h1{font-size:24px;margin:0}.host{color:#7a8699;font-size:13px}
+.spacer{flex:1}
+.pill{background:#fff;border-radius:999px;padding:6px 14px;font-size:13px;box-shadow:0 2px 8px rgba(31,39,51,.06)}
+.pill b{color:#3b6fe0}
+button,.btn{border:0;border-radius:10px;padding:8px 14px;font-size:13px;cursor:pointer;background:#e3e9f4;color:#2b3648}
+button:hover,.btn:hover{background:#d3deef}
+.primary{background:#3b6fe0;color:#fff}.primary:hover{background:#2f5fc6}
+.danger{background:#fdecec;color:#b3261e}.danger:hover{background:#f9d7d5}
+.ok{background:#e6f6ec;color:#137333;border-radius:10px;padding:10px 14px;margin:16px 0 0;font-size:14px}
+.err{background:#fdecec;color:#b3261e;border-radius:10px;padding:10px 14px;margin:16px 0 0;font-size:14px}
+.card{background:#fff;border-radius:16px;box-shadow:0 8px 30px rgba(31,39,51,.08);padding:18px;margin-top:18px}
+.card h2{font-size:16px;margin:0 0 14px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+.field{display:flex;flex-direction:column;gap:5px}
+.field label{font-size:12px;color:#7a8699}
+input,select{padding:9px 11px;border:1px solid #d7dde7;border-radius:10px;font-size:14px;background:#fff}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;color:#7a8699;font-weight:600;padding:10px 8px;border-bottom:1px solid #e6ebf2;white-space:nowrap}
+td{padding:11px 8px;border-bottom:1px solid #f0f3f8;vertical-align:top}
+tr.focus td{background:#eef4ff}
+.dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#c3ccd9;margin-right:6px}
+.dot.on{background:#22b573}.dot.off{background:#e0a100}.dot.bad{background:#d93025}
+.badge{display:inline-block;border-radius:999px;padding:2px 9px;font-size:12px;background:#eef1f6;color:#55606f}
+.badge.green{background:#e6f6ec;color:#137333}.badge.amber{background:#fef4e0;color:#9a6700}.badge.red{background:#fdecec;color:#b3261e}
+.muted{color:#93a1b5}.amber{color:#9a6700}.text-online{color:#137333}
+.linkcell{max-width:300px;word-break:break-all;color:#55606f;font-size:12px}
+.errtext{color:#b3261e;font-size:12px;max-width:280px;word-break:break-all}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.actions button{padding:6px 10px;font-size:12px}
+details summary{cursor:pointer;color:#3b6fe0;font-size:12px}
+.limits{display:flex;gap:8px;flex-wrap:wrap;align-items:end;margin-top:8px}
+.toolbar{display:none;gap:8px;align-items:center;margin-top:14px;flex-wrap:wrap}
+.toolbar.show{display:flex}
+.search{margin-left:auto}
+.empty{text-align:center;color:#93a1b5;padding:34px 0}
+@media(max-width:820px){table{font-size:12px}.linkcell{display:none}}
+</style></head><body><div class="wrap">
+<header>
+<h1>Tsubasa 面板</h1>
+<span class="host">{{if .Host}}节点域名 {{.Host}}{{else}}未设置 -host，链接不可用{{end}}</span>
+<span class="spacer"></span>
+<span class="pill">节点 <b>{{.NodeCount}}</b></span>
+<span class="pill">运行 <b>{{.RunningCount}}</b></span>
+<span class="pill">活跃 <b>{{.OnlineCount}}</b></span>
+<span class="pill">总流量 <b>{{.TotalTraffic}}</b></span>
+<button type="button" onclick="copyText(document.getElementById('allLinks').value,'全部链接已复制')">复制全部链接</button>
+<form method="post" action="/logout"><input type="hidden" name="csrf" value="{{.CSRF}}"><button type="submit">退出</button></form>
+</header>
+<textarea id="allLinks" style="position:absolute;left:-9999px">{{.AllLinks}}</textarea>
+{{if .OK}}<div class="ok">{{.OK}}</div>{{end}}
+{{if .Err}}<div class="err">{{.Err}}</div>{{end}}
+
+<div class="card"><h2>新建节点</h2>
+<form method="post" action="/nodes/add"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="row">
+<div class="field"><label>名称（留空自动）</label><input name="name" placeholder="Tsubasa-1"></div>
+<div class="field"><label>主端口（留空自动；每节点占主端口起连续 33 端口：跳跃段 + Fake-TCP）</label><input name="port" inputmode="numeric" placeholder="自动"></div>
+<div class="field"><label>流量上限</label><span><input name="quota" inputmode="decimal" placeholder="不限制" style="width:110px">
+<select name="unit"><option>GB</option><option>MB</option></select></span></div>
+<div class="field"><label>到期时间</label><input name="expire" type="datetime-local"></div>
+<button class="primary" type="submit">创建节点</button>
+</div></form></div>
+
+<div class="card">
+<div class="row"><h2 style="margin:0">节点列表</h2>
+<input class="search" id="q" placeholder="搜索名称 / 端口 / 网段" oninput="filterRows()"></div>
+<form method="post" action="/nodes/batch" id="batchForm"><input type="hidden" name="csrf" value="{{.CSRF}}">
+<div class="toolbar" id="toolbar">
+<span id="selCount"></span>
+<button name="action" value="enable">批量启用</button>
+<button name="action" value="disable">批量禁用</button>
+<button name="action" value="reset_traffic">重置流量</button>
+<button name="action" value="delete" class="danger" onclick="return confirm('删除选中的节点？')">批量删除</button>
+</div>
+<table><thead><tr>
+<th><input type="checkbox" onclick="toggleAll(this)"></th>
+<th>状态</th><th>名称</th><th>端口</th><th>网段</th><th>流量 / 配额</th><th>到期</th><th>最近活跃</th><th>链接</th><th>操作</th>
+</tr></thead><tbody>
+{{range .Nodes}}
+<tr data-filter="{{.Filter}}"{{if eq .ID $.FocusID}} class="focus"{{end}}>
+<td><input type="checkbox" name="ids" value="{{.ID}}" class="sel" onchange="updToolbar()"></td>
+<td>{{if .Running}}<span class="dot on"></span><span class="badge green">运行中</span>
+{{else if .OverQuota}}<span class="dot bad"></span><span class="badge red">超额停用</span>
+{{else if .Expired}}<span class="dot bad"></span><span class="badge red">已到期</span>
+{{else if .ManualDisabled}}<span class="dot off"></span><span class="badge amber">已禁用</span>
+{{else}}<span class="dot bad"></span><span class="badge red">未运行</span>{{end}}
+{{if .LastError}}<div class="errtext">{{.LastError}}</div>{{end}}</td>
+<td><b>{{.Name}}</b><div class="muted">{{.CreatedAt}} 创建</div></td>
+<td>{{.Port}}<div class="muted">跳跃 {{.HopRange}}<br>Fake-TCP {{.FakeTCPPort}}</div></td>
+<td>{{.Subnet}}</td>
+<td>{{.TrafficStr}} / {{.QuotaStr}}<div class="muted">剩余 {{.RemainText}}</div></td>
+<td>{{.ExpireText}}</td>
+<td><span class="{{.LastSeenClass}}">{{.LastSeenText}}</span></td>
+<td class="linkcell">{{.Link}}</td>
+<td><div class="actions">
+<button type="button" onclick="copyText('{{.Link}}','链接已复制')">复制链接</button>
+<button type="submit" form="toggle-{{.ID}}">{{if .Disabled}}启用{{else}}禁用{{end}}</button>
+<button type="submit" form="delete-{{.ID}}" class="danger" onclick="return confirm('删除节点 {{.Name}}？')">删除</button>
+</div>
+<details><summary>配额 / 到期</summary>
+<div class="limits">
+<span class="field"><label>上限</label><span><input form="limits-{{.ID}}" name="quota" value="{{.QuotaValue}}" style="width:90px">
+<select form="limits-{{.ID}}" name="unit"><option{{if eq .QuotaUnit "GB"}} selected{{end}}>GB</option><option{{if eq .QuotaUnit "MB"}} selected{{end}}>MB</option></select></span></span>
+<span class="field"><label>到期</label><input form="limits-{{.ID}}" name="expire" type="datetime-local" value="{{.ExpireInput}}"></span>
+<label><input form="limits-{{.ID}}" type="checkbox" name="reset_traffic" value="1"> 重置流量</label>
+<button type="submit" form="limits-{{.ID}}">保存</button>
+</div></details></td>
+</tr>
+{{else}}
+<tr><td colspan="10" class="empty">暂无节点，先在上面创建一个。</td></tr>
+{{end}}
+</tbody></table>
+</form>
+{{range .Nodes}}
+<form id="toggle-{{.ID}}" method="post" action="/nodes/toggle"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"></form>
+<form id="delete-{{.ID}}" method="post" action="/nodes/delete"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"></form>
+<form id="limits-{{.ID}}" method="post" action="/nodes/limits"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}"></form>
+{{end}}
+</div>
+<p class="muted" style="font-size:12px;margin-top:14px">tsubasa 协议为 PolyForm Noncommercial 许可：个人非商用免费，商用需作者授权。节点密码只存服务器本地，不进日志。</p>
+</div>
+<script>
+function copyText(t,msg){
+  if(!t){alert('没有可复制的链接（检查 -host 是否设置）');return;}
+  if(navigator.clipboard&&window.isSecureContext){navigator.clipboard.writeText(t).then(function(){toast(msg);});}
+  else{var ta=document.createElement('textarea');ta.value=t;document.body.appendChild(ta);ta.select();document.execCommand('copy');ta.remove();toast(msg);}
+}
+function toast(msg){var d=document.createElement('div');d.textContent=msg;
+  d.style.cssText='position:fixed;bottom:24px;left:50%;transform:translateX(-50%);background:#1f2733;color:#fff;padding:10px 18px;border-radius:10px;font-size:14px;z-index:9';
+  document.body.appendChild(d);setTimeout(function(){d.remove();},1800);}
+function filterRows(){var q=document.getElementById('q').value.toLowerCase();
+  document.querySelectorAll('tbody tr[data-filter]').forEach(function(tr){
+    tr.style.display=tr.dataset.filter.indexOf(q)>=0?'':'none';});}
+function toggleAll(cb){document.querySelectorAll('.sel').forEach(function(s){s.checked=cb.checked;});updToolbar();}
+function updToolbar(){var n=document.querySelectorAll('.sel:checked').length;
+  document.getElementById('toolbar').className='toolbar'+(n?' show':'');
+  document.getElementById('selCount').textContent='已选 '+n+' 个';}
+</script>
+</body></html>{{end}}
