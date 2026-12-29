@@ -312,6 +312,14 @@ func (p *Panel) loadState() error {
 				log.Printf("write api_token to %s: %v", p.adminPath(), werr)
 			}
 		}
+		if envUser := strings.TrimSpace(os.Getenv("ADMIN_USER")); envUser != "" && envUser != p.state.AdminUser {
+			p.state.AdminUser = envUser
+			dirty = true
+		}
+		if envPass := strings.TrimSpace(os.Getenv("ADMIN_PASSWORD")); envPass != "" && !checkPassword(envPass, p.state.AdminHash) {
+			p.state.AdminHash = hashPassword(envPass)
+			dirty = true
+		}
 		if dirty {
 			return p.saveStateLocked()
 		}
@@ -320,10 +328,14 @@ func (p *Panel) loadState() error {
 	if !os.IsNotExist(err) {
 		return err
 	}
-	password := randomToken(12)
+	adminUser := envOr("ADMIN_USER", "admin")
+	password := strings.TrimSpace(os.Getenv("ADMIN_PASSWORD"))
+	if password == "" {
+		password = randomToken(12)
+	}
 	apiToken := randomHex(32)
 	p.state = &State{
-		AdminUser:  "admin",
+		AdminUser:  adminUser,
 		AdminHash:  hashPassword(password),
 		APIToken:   apiToken,
 		NextSubnet: 1,
@@ -331,7 +343,7 @@ func (p *Panel) loadState() error {
 	if err := p.saveStateLocked(); err != nil {
 		return err
 	}
-	content := fmt.Sprintf("username: admin\npassword: %s\napi_token: %s\n", password, apiToken)
+	content := fmt.Sprintf("username: %s\npassword: %s\napi_token: %s\n", adminUser, password, apiToken)
 	if err := writeAtomic(p.adminPath(), []byte(content), 0o600); err != nil {
 		return err
 	}
