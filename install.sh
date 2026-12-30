@@ -171,10 +171,14 @@ LimitNOFILE=65535
 WantedBy=multi-user.target
 UNIT
 
-# 面板端口放行（只加面板自己的端口；节点端口由面板按节点逐个加带注释规则）
+# 面板端口放行（只加面板自己的端口；节点端口由面板按节点逐个加规则）。
+# 规则不带 comment：纯协议+端口规则能与 VpsCT 被控端共存，带 comment
+# 的规则会让其入站校验 fail-closed（ingress_policy_unsupported）。
+# 升级时先删掉旧版带注释的面板端口规则，再确保纯规则存在。
 if command -v iptables >/dev/null 2>&1; then
-  iptables -C INPUT -p tcp --dport "$PANEL_PORT" -m comment --comment tsubasa-panel -j ACCEPT 2>/dev/null \
-    || iptables -I INPUT -p tcp --dport "$PANEL_PORT" -m comment --comment tsubasa-panel -j ACCEPT
+  while iptables -D INPUT -p tcp --dport "$PANEL_PORT" -m comment --comment tsubasa-panel -j ACCEPT 2>/dev/null; do :; done
+  iptables -C INPUT -p tcp --dport "$PANEL_PORT" -j ACCEPT 2>/dev/null \
+    || iptables -I INPUT -p tcp --dport "$PANEL_PORT" -j ACCEPT
   netfilter-persistent save 2>/dev/null || true
 fi
 

@@ -423,11 +423,14 @@ func TestParseIptablesTraffic(t *testing.T) {
 	n := &Node{Port: 31000}
 	listing := `Chain INPUT (policy ACCEPT 0 packets, 0 bytes)
  pkts bytes target     prot opt in     out     source               destination
-   10  1000 ACCEPT     udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpts:31000:31031 /* tsubasa-panel */
-    5   500 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:31000 /* tsubasa-panel */
-    2   200 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:31032 /* tsubasa-panel */
-    9  9000 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:310000 /* tsubasa-panel */
-    9  9000 ACCEPT     udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpt:31000 /* other-comment */
+   10  1000 ACCEPT     udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpts:31000:31031
+    5   500 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:31000
+    2   200 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:31032
+    9  9000 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:310000
+    9  9000 ACCEPT     udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpt:31000 /* tsubasa-panel */
+    9  9000 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpt:31000 /* other-comment */
+    9  9000 ACCEPT     udp  --  *      *       0.0.0.0/0            0.0.0.0/0            udp dpt:31032
+    9  9000 ACCEPT     tcp  --  *      *       0.0.0.0/0            0.0.0.0/0            tcp dpts:31000:31031
 `
 	if got := parseIptablesTraffic(listing, "INPUT", n); got != 1700 {
 		t.Fatalf("INPUT traffic = %d, want 1700", got)
@@ -446,5 +449,17 @@ func TestParseIptablesTraffic(t *testing.T) {
 		if specs[i] != want[i] {
 			t.Fatalf("spec[%d] = %v, want %v", i, specs[i], want[i])
 		}
+	}
+	// Counting rules must stay plain protocol+port ACCEPT: a comment match
+	// makes VpsCT's ingress check fail closed (ingress_policy_unsupported)
+	// on hosts running both panels.
+	if got := strings.Join(fwRule("INPUT", "udp", "31000:31031"), " "); got != "INPUT -p udp --dport 31000:31031 -j ACCEPT" {
+		t.Fatalf("fwRule INPUT = %q", got)
+	}
+	if got := strings.Join(fwRule("OUTPUT", "tcp", "31000"), " "); got != "OUTPUT -p tcp --sport 31000 -j ACCEPT" {
+		t.Fatalf("fwRule OUTPUT = %q", got)
+	}
+	if got := strings.Join(legacyFWRule("INPUT", "tcp", "31000"), " "); !strings.Contains(got, "--comment "+fwComment) {
+		t.Fatalf("legacyFWRule = %q", got)
 	}
 }

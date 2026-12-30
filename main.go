@@ -37,7 +37,7 @@ import (
 )
 
 const (
-	panelVersion = "313.05-panel.2"
+	panelVersion = "313.05-panel.3"
 	autoPortMin  = 30000
 	autoPortMax  = 40000
 	// 每节点占连续 33 个端口：主端口 P（UDP+TCP 同号）、跳跃段
@@ -685,9 +685,15 @@ func (p *Panel) readTrafficLocked(n *Node) uint64 {
 
 // ---------- firewall & traffic (iptables) ----------
 //
-// INPUT/OUTPUT counting rules are tagged with the tsubasa-panel comment and
-// only ever added for this panel's own node ports (allocation checks TCP+UDP
-// occupancy first, so they never overlap a foreign node's port).
+// INPUT/OUTPUT counting rules are plain protocol+port ACCEPT rules with no
+// comment match, only ever added for this panel's own node ports (allocation
+// checks TCP+UDP occupancy first, so they never overlap a foreign node's
+// port). Plain rules matter for coexistence with VpsCT's agent: its ingress
+// check can prove a plain dport rule disjoint from its node ports, while a
+// comment match is an unknown expression it must fail closed on
+// (ingress_policy_unsupported, seen 2026-12-30 on a host running both).
+// Traffic is therefore matched by protocol+port field, not by comment.
+// FORWARD rules keep the tsubasa-panel comment; VpsCT only checks input.
 // FORWARD rules for the tunnel subnet are inserted at the head of the chain:
 // on OCI Ubuntu the first FORWARD rule is a default REJECT and appended
 // ACCEPT rules never match (verified in production).
@@ -720,6 +726,17 @@ func fwRule(chain, proto, portSpec string) []string {
 	if chain == "OUTPUT" {
 		portFlag = "--sport"
 	}
+	return []string{chain, "-p", proto, portFlag, portSpec, "-j", "ACCEPT"}
+}
+
+// legacyFWRule is the pre-panel.3 counting rule shape, tagged with the
+// tsubasa-panel comment. It is only ever deleted now, never added, so an
+// upgraded panel migrates its INPUT chain to plain rules on node start.
+func legacyFWRule(chain, proto, portSpec string) []string {
+	portFlag := "--dport"
+	if chain == "OUTPUT" {
+		portFlag = "--sport"
+	}
 	return []string{chain, "-p", proto, portFlag, portSpec, "-m", "comment", "--comment", fwComment, "-j", "ACCEPT"}
 }
 
@@ -729,13 +746,13 @@ func deleteFWRule(rule []string) {
 }
 
 func ensureNodeFirewall(n *Node) {
-	for _, spec := range legacyPortSpecs(n) {
-		// Only the UDP legacy rule would double-count; the TCP legacy rule
-		// is identical to the new TCP main-port rule, keep that one.
-		if spec[0] == "udp" {
-			deleteFWRule(fwRule("INPUT", spec[0], spec[1]))
-			deleteFWRule(fwRule("OUTPUT", spec[0], spec[1]))
-		}
+	// Migrate away every comment-tagged counting rule (pre-313 single-port
+	// and panel.1/.2 shapes alike); plain replacements are ensured below.
+	// The legacy UDP single-port rule would also double-count against the
+	// hop-range rule.
+	for _, spec := range append(nodePortSpecs(n), legacyPortSpecs(n)...) {
+		deleteFWRule(legacyFWRule("INPUT", spec[0], spec[1]))
+		deleteFWRule(legacyFWRule("OUTPUT", spec[0], spec[1]))
 	}
 	for _, spec := range nodePortSpecs(n) {
 		for _, chain := range []string{"INPUT", "OUTPUT"} {
@@ -761,6 +778,8 @@ func removeNodeFirewall(n *Node) {
 	for _, spec := range append(nodePortSpecs(n), legacyPortSpecs(n)...) {
 		deleteFWRule(fwRule("INPUT", spec[0], spec[1]))
 		deleteFWRule(fwRule("OUTPUT", spec[0], spec[1]))
+		deleteFWRule(legacyFWRule("INPUT", spec[0], spec[1]))
+		deleteFWRule(legacyFWRule("OUTPUT", spec[0], spec[1]))
 	}
 	for iptablesRun("-D", "FORWARD", "-s", n.subnet(), "-m", "comment", "--comment", fwComment, "-j", "ACCEPT") == nil {
 	}
@@ -770,33 +789,40 @@ func removeNodeFirewall(n *Node) {
 }
 
 // parseIptablesTraffic sums byte counters of this node's counting rules in
-// one chain listing (`iptables -L <chain> -v -n -x`). Range rules appear as
-// dpts:P:P+31 / spts:P:P+31, single ports as dpt:P / spt:P; matching is by
-// whole field so dpt:3100 never matches dpt:31000.
+// one chain listing (`iptables -L <chain> -v -n -x`). Counting rules are
+// plain protocol+port ACCEPT rules (see fwRule), so matching is by protocol
+// plus whole port field: range rules appear as dpts:P:P+31 / spts:P:P+31,
+// single ports as dpt:P / spt:P, and dpt:3100 never matches dpt:31000.
+// Lines carrying any comment are skipped: they are either pre-panel.3
+// counting rules awaiting migration in ensureNodeFirewall (counting both
+// shapes would double-count) or foreign rules that happen to share a port.
 func parseIptablesTraffic(listing, chain string, n *Node) uint64 {
 	prefix := "dpt"
 	if chain == "OUTPUT" {
 		prefix = "spt"
 	}
 	tags := map[string]bool{
-		fmt.Sprintf("%ss:%d:%d", prefix, n.hopStart(), n.hopEnd()): true,
-		fmt.Sprintf("%s:%d", prefix, n.Port):                       true,
-		fmt.Sprintf("%s:%d", prefix, n.fakeTCPPort()):              true,
+		"udp " + fmt.Sprintf("%ss:%d:%d", prefix, n.hopStart(), n.hopEnd()): true,
+		"tcp " + fmt.Sprintf("%s:%d", prefix, n.Port):                       true,
+		"tcp " + fmt.Sprintf("%s:%d", prefix, n.fakeTCPPort()):              true,
 	}
 	var total uint64
 	for _, line := range strings.Split(listing, "\n") {
-		if !strings.Contains(line, fwComment) {
+		if strings.Contains(line, "/*") {
 			continue
 		}
 		fields := strings.Fields(line)
+		if len(fields) < 4 || fields[2] != "ACCEPT" {
+			continue
+		}
 		matched := false
 		for _, f := range fields {
-			if tags[f] {
+			if tags[fields[3]+" "+f] {
 				matched = true
 				break
 			}
 		}
-		if !matched || len(fields) < 2 {
+		if !matched {
 			continue
 		}
 		if b, err := strconv.ParseUint(fields[1], 10, 64); err == nil {

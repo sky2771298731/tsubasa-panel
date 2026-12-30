@@ -1,13 +1,13 @@
 # Tsubasa 节点管理面板（313 拟态型）
 
-版本标记：`313.05-panel.2`（面板启动日志可见）。
+版本标记：`313.05-panel.3`（面板启动日志可见）。
 
 模仿 mio-panel 的管理方式，管理多节点 [tsubasa](https://github.com/AFK-in-RL/tsubasa) 服务。**全部节点为 slugger 313.05 拟态型**（Wire Protocol v2），不保留旧 300.07（Wire v1）型：
 
 - **每节点独立**：独立端口块、独立随机密码、独立 tun 网段 `10.10.<序号>.0/24`（序号持久化单调递增，删节点不立即重用）、独立 slugger 进程。
 - **端口块**：每节点占连续 33 个端口——主端口 `P`（UDP+TCP 同号）、跳跃段 `P..P+31`（313 服务端原生 `-listen` 端口段，不挂 nft 转发）、Fake-TCP 端口 `P+32`。新建节点在 30000–40000 内自动找连续 33 端口空闲块（同时查 TCP+UDP 占用且不与已有节点块冲突），也可手动指定主端口（同样按整块校验，`P+32` 须 ≤ 65535）。
 - **服务端配置**：`mode="server"`、`listen=":P-P+31"`、`tcp-listen=":P"`、`faketcp-listen=":P+32"`、`gateway/multi/streams/fec` 全开、`look="quic"`、`look-site="www.cloudflare.com:443"`、`firewall=false`（313 内置 nftables 规则与面板自有 iptables 计数/FORWARD 规则二选一，面板统一管防火墙）、`v=true` verbose 日志。密码经环境变量 `TSUBASA_PASSWORD` 传入，不进配置文件、不进日志、不出现在 `ps`。
-- **流量与限制**：iptables 计数（入+出，覆盖跳跃段 UDP、主端口 TCP、Fake-TCP TCP，规则带 `tsubasa-panel` 注释）每 30 秒采样累加，记录最近活跃；配额/到期自动停用，崩溃自动拉起；进程满 40 小时且 10 分钟无流量自动滚动重启，满 72 小时无条件重启（防约 2 天卡死）。删节点时清理全部计数与 FORWARD 规则（含旧版单端口规则）。
+- **流量与限制**：iptables 计数（入+出，覆盖跳跃段 UDP、主端口 TCP、Fake-TCP TCP）每 30 秒采样累加，记录最近活跃；配额/到期自动停用，崩溃自动拉起；进程满 40 小时且 10 分钟无流量自动滚动重启，满 72 小时无条件重启（防约 2 天卡死）。删节点时清理全部计数与 FORWARD 规则（含旧版单端口规则）。INPUT/OUTPUT 计数规则与面板端口规则均为纯协议+端口 ACCEPT、不带 comment，可与 VpsCT 被控端同机共存（带 comment 的入站规则会触发其 `ingress_policy_unsupported`）；升级到 panel.3 后节点下次启动会自动删掉旧版带注释计数规则并换成纯规则，FORWARD 规则仍带 `tsubasa-panel` 注释。
 - **网关转发**：每节点网段的 FORWARD 放行规则插到链首（OCI Ubuntu 的 FORWARD 首条是默认 REJECT，追加的规则永不命中）。
 - **界面**：登录、节点表格（状态/主端口/跳跃段/Fake-TCP 端口/网段/流量/配额/到期/最近活跃）、新建、启停、删除、配额/到期编辑、批量启用/禁用/重置流量/删除、复制单条链接与全部链接、搜索。
 - **REST API**：独立 Bearer `api_token`（首次运行生成，写入 `/etc/tsubasa-panel/panel-admin.txt`），节点增删改查、取链接、清理过期节点。节点对象含 `port`、`hop_start`、`hop_end`、`hop_range`、`faketcp_port`、`look`、`look_site`。
